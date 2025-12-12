@@ -5,7 +5,7 @@
 --]]
 --==============================================================================
 
-local cu = {cure_types={'cure','waltz','curaga','waltzga'} }
+local cu = {cure_types={'cure','waltz','curaga','waltzga','blue','bluega'} }
 local Pos = _libs.lor.position
 local ffxi = _libs.lor.ffxi
 
@@ -39,23 +39,36 @@ cu.waltzga = {
     [2] = {id=262,  en='Divine Waltz II',   res=res.job_abilities[262]}
 }
 cu.blue = {
-    [1] = {id=578,  en='Wild Carrot',       res=res.spells[578]},
-    [2] = {id=593,  en='Magic Fruit',       res=res.spells[593]},
-    [3] = {id=658,  en='Plenilune Embrace', res=res.spells[658]},
+        [1] = {id=578,  en='Wild Carrot',               res=res.spells[578]},
+    [2] = {id=593,      en='Magic Fruit',               res=res.spells[593]},
+        [3] = {id=658,  en='Plenilune Embrace', res=res.spells[658]},
+        [4] = {id=541,  en='Blood Saber',               res=res.spells[541]},
+-- For disabling BLU Cure and only BLU Aoe
 }
 cu.bluega = {
-    [1] = {id=581,  en='Healing Breeze',    res=res.spells[581]},
-    [2] = {id=690,  en='White Wind',        res=res.spells[690]},
+        [1] = {id=581,  en='Healing Breeze',    res=res.spells[581]},
+    [2] = {id=690,      en='White Wind',                res=res.spells[690]},
 }
 
 function cu.init_cure_potencies()
-    local potency_table = hb.config.cure_potency[healer.name] and hb.config.cure_potency[healer.name][healer.main_job] or hb.config.cure_potency.default
-    for spell_group,_ in pairs(potency_table) do
-        for spell_tier,_ in pairs(cu[spell_group]) do
-            cu[spell_group][spell_tier].hp = potency_table[spell_group][spell_tier]
+    local potency_table = (hb.config.cure_potency[healer.name] and hb.config.cur
+e_potency[healer.name][healer.main_job])
+                          or hb.config.cure_potency[healer.main_job]
+                          or hb.config.cure_potency.default
+
+    for spell_group, spells in pairs(potency_table) do
+        -- Skip min_thresholds because it's not a spell group
+        if spell_group ~= 'min_thresholds' then
+            for spell_tier, potency in pairs(spells) do
+                if cu[spell_group] and cu[spell_group][spell_tier] then
+                    cu[spell_group][spell_tier].hp = potency  -- Assign correct
+potency
+                end
+            end
         end
     end
 end
+
 
 
 function cu.getDangerLevel(hpp)
@@ -80,7 +93,8 @@ function cu.get_missing_hps()
         local hpMissing = 0
         if (trg.hp ~= nil) then
             hpMissing = math.ceil((trg.hp/(trg.hpp/100))-trg.hp)
-        else --If the player doesn't have a hp field, guesstimate how much they are missing
+        else --If the player doesn't have a hp field, guesstimate how much they
+are missing
             hpMissing = 1500 - math.ceil((trg.hpp/100)*1500)
         end
         hpTable[trg.name] = {['missing']=hpMissing, ['hpp']=trg.hpp}
@@ -93,8 +107,8 @@ function cu.injured_pt_members()
     local party_members = ffxi.party_member_names()
     local injured = {}
     for _,trg in pairs(hb.getMonitoredPlayers()) do
-        if trg.hpp < 95 and party_members:contains(trg.name) then
-            local _hp = trg.hp or 1500   --Guesstimate if no value available
+        if trg.hpp < 85 and party_members:contains(trg.name) then
+            local _hp = trg.hp or 2200   --Guesstimate if no value available
             local _missing
             if trg.hp ~= nil then
                 _missing = math.ceil(((_hp/(trg.hpp/100))) - _hp)
@@ -109,6 +123,20 @@ function cu.injured_pt_members()
         end
     end
     return injured
+end
+
+function cu.get_lowest_curaga_hp(members_info, names)
+    local max_missing = 0  -- Start with the lowest possible value
+    local name_set = S(names)
+
+    for name, minfo in pairs(members_info) do
+        if name_set:contains(name) then
+            max_missing = math.max(max_missing, minfo.missing)  -- Get the highe
+st missing HP
+        end
+    end
+
+    return max_missing  -- Returns the highest missing HP
 end
 
 
@@ -140,17 +168,18 @@ function cu.pick_best_curaga_possibility()
             distances[memberA] = LT()
             for memberB, b in pairs(members) do
                 if b then
-                    if memberA ~= memberB then
-                        local dist = a.pos:getDistance(b.pos)
+                                        if memberA ~= memberB then
+                        local dist = a.pos and a.pos:getDistance(b.pos)
                         distances[memberA]:insert(dist)
-                        if dist < 10 then
+                        if dist and dist < 10 then
                             coverage[memberA]:insert(memberB)
                         end
                     end
                 end
             end
             local furthest = distances[memberA]:max()
-            local avg_dist = distances[memberA]:sum() / distances[memberA]:size()
+            local avg_dist = distances[memberA]:sum() / distances[memberA]:size(
+)
             local farA = {memberA, furthest}
             local avgA = {memberA, avg_dist}
             local covA = {memberA, coverage[memberA]}
@@ -159,7 +188,8 @@ function cu.pick_best_curaga_possibility()
             best.avg = best.avg or avgA
             best.avg = (avg_dist < best.avg[2]) and avgA or best.avg
             best.cov = best.cov or covA
-            best.cov = (coverage[memberA]:size() > best.cov[2]:size()) and covA or best.cov
+            best.cov = (coverage[memberA]:size() > best.cov[2]:size()) and covA
+or best.cov
             if furthest < 10 then break end    --Everyone is close enough
         end
     end
@@ -173,43 +203,60 @@ function cu.pick_best_curaga_possibility()
     else
         best_target = best.cov[1]
     end
-    local w_missing, w_hpp = cu.get_weighted_curaga_hp(members, coverage[best_target])
+        local w_missing = cu.get_lowest_curaga_hp(members, coverage[best_target]
+)
     local tier = cu.get_cure_tier_for_hp(w_missing, settings.healing.modega)
     local min_hpp = 100
     for _,name in pairs(coverage[best_target]) do
         min_hpp = min(min_hpp, members[name].hpp)
     end
-    min_hpp = min_hpp * 0.7 --add extra weight
+    min_hpp = min_hpp * 0.5
     local target = {name=best_target, missing=w_missing, hpp=min_hpp}
-    return cu.get_usable_cure(tier, settings.healing.modega), target
+        if settings.healing.modega == 'bluega' then
+                target = {name=windower.ffxi.get_player().name, missing=w_missin
+g, hpp=min_hpp}
+        end
+        return cu.get_usable_cure(tier, settings.healing.modega), target, member
+s
 end
 
-
+-- Modified to exclude curaga members from getting single cures because redundan
+t and stupid.
 function cu.get_cure_queue()
     local cq = ActionQueue.new()
     local hp_table = cu.get_missing_hps()
-    for name,p in pairs(hp_table) do
-        if p.hpp < 95 then
-            local tier = cu.get_cure_tier_for_hp(p.missing, settings.healing.mode)
-            if tier >= settings.healing.min[settings.healing.mode] then
-                local spell = cu.get_usable_cure(tier, settings.healing.mode)
-                if spell ~= nil then
-                    cq:enqueue('cure', spell, name, p.hpp, (' (%s)'):format(p.missing))
-                end
-            end
+        local curagaTarget
+        local curagaMembers
+    if (not settings.disable.curaga) and (settings.healing.max[settings.healing.
+modega] > 0) then
+        local spell, p, cmembers = cu.pick_best_curaga_possibility()
+        if spell ~= nil then
+                        curagaTarget = p.name
+                        curagaMembers = cmembers
+            cq:enqueue(settings.healing.modega, spell, p.name, p.hpp, (' (%s)'):
+format(p.missing))
         end
     end
-    if (not settings.disable.curaga) and (settings.healing.max[settings.healing.modega] > 0) then
-        local spell, p = cu.pick_best_curaga_possibility()
-        if spell ~= nil then
-            cq:enqueue('cure', spell, p.name, p.hpp, (' (%s)'):format(p.missing))
+        for name,p in pairs(hp_table) do
+        if p.hpp < 80 then
+            local tier = cu.get_cure_tier_for_hp(p.missing, settings.healing.mod
+e)
+            if tier >= settings.healing.min[settings.healing.mode] then
+                local spell = cu.get_usable_cure(tier, settings.healing.mode)
+                if spell ~= nil and ((curagaMembers and not curagaMembers[name])
+ or not curagaMembers) then
+                    cq:enqueue('cure', spell, name, p.hpp, (' (%s)'):format(p.mi
+ssing))
+                end
+            end
         end
     end
     return cq:getQueue()
 end
 
 --[[
-    Determines the MP/TP multiplier in effect for the given cure_type based on job and active buffs.
+    Determines the MP/TP multiplier in effect for the given cure_type based on j
+ob and active buffs.
 --]]
 function cu.get_multiplier(cure_type)
     local mult = 1
@@ -234,29 +281,134 @@ function cu.get_multiplier(cure_type)
     return mult
 end
 
-
 --[[
     Determines the tier of cure_type to use for the given amount of missing HP.
-    Whether or not to accept this tier, based on settings.healing.min[cure_type], is handled elsewhere.
+Using actualy potencies and min thresholds.
 --]]
 function cu.get_cure_tier_for_hp(hp_missing, cure_type)
-    local tier = settings.healing.max[cure_type]
-    while tier > 1 do
-        local threshold
-        if settings.healing.thresholds and settings.healing.thresholds[cure_type] and settings.healing.thresholds[cure_type][tier] then
-            threshold = settings.healing.thresholds[cure_type][tier]
-        else
-            local potency = cu[cure_type][tier].hp
-            local pdelta = potency - cu[cure_type][tier-1].hp
-            threshold = potency - (pdelta * 0.5)
-        end
+    local max_tier = settings.healing.max[cure_type]
+    local min_tier = settings.healing.min[cure_type]
+    local main_job = healer.main_job
+    local thresholds = hb.config.cure_potency[main_job] and hb.config.cure_poten
+cy[main_job]['min_thresholds'][cure_type]
+                    or hb.config.cure_potency.default['min_thresholds'][cure_typ
+e]  -- Fallback to default
 
-        if hp_missing >= threshold then
-            break
+    -- My custom logic override
+    if settings.healing.thresholds and settings.healing.thresholds[cure_type] and next(settings.healing.thresholds[cure_type]) then
+        local tier = max_tier
+        while tier >= min_tier do
+            local threshold = settings.healing.thresholds[cure_type][tier]
+            if threshold and hp_missing >= threshold then
+                return tier
+            end
+            tier = tier - 1
+        end
+        return min_tier-1
+    end
+
+    local tier = max_tier
+
+    while tier >= min_tier do
+        local potency = cu[cure_type][tier].hp
+
+        if tier == min_tier then
+            if main_job == 'WHM' or main_job == 'PLD' or main_job == 'DNC' then
+                -- Main healder jobs use the adjusted (average * 0.85) threshold
+                local min_threshold = ((thresholds[tier] + (thresholds[tier-1] o
+r thresholds[tier])) / 2)-- * 0.85
+                if hp_missing >= min_threshold then
+                    return tier
+                end
+            else
+                -- Other jobs use the raw threshold value without averaging or s
+caling
+                                -- Backup healer
+                                if settings.healing.backup then
+                                        if thresholds[tier+1] and hp_missing >=
+thresholds[tier+1] then
+                                                return tier
+                                        end
+                                -- Regular
+                                else
+                                        if hp_missing >= thresholds[tier] then
+                                                return tier
+                                        end
+                                end
+            end
+        else
+            -- Standard potency check for higher tiers
+                        if settings.healing.backup then
+                                if thresholds[tier+1] and hp_missing >= threshol
+ds[tier+1] then
+                                        return tier
+                                end
+                        else
+                                if hp_missing >= potency then
+                                        return tier
+                                end
+                        end
         end
         tier = tier - 1
     end
-    return tier
+    return min_tier-1
+end
+
+--[[
+    Returns resource info for the chosen cure/waltz tier
+--]]
+function cu.get_usable_cure(orig_tier, cure_type)
+    if orig_tier < settings.healing.min[cure_type] then return nil end
+
+    local player = windower.ffxi.get_player()
+    local mult = cu.get_multiplier(cure_type)
+    local _p, recasts
+    if cure_type:startswith('waltz') then
+        _p = 'tp'
+        recasts = windower.ffxi.get_ability_recasts()
+    else --it starts with 'cur'
+        _p = 'mp'
+        recasts = windower.ffxi.get_spell_recasts()
+    end
+
+        local tier = orig_tier
+        local check_action = cu[cure_type][tier].res
+    while ((check_action.type == "BlueMagic" or cure_type:startswith('waltzga'))
+ and tier >= 1) or tier > 1 do
+        local action = cu[cure_type][tier].res
+        local rctime = recasts[action.recast_id] or 0               --Cooldown r
+emaining for current tier
+        local mod_cost = action[_p..'_cost'] * mult                 --Modified c
+ost of current tier in MP/TP
+        if (mod_cost <= player.vitals[_p]) and (rctime == 0) then   --Sufficient
+ MP/TP and cooldown is ready
+                        if action.type == "BlueMagic" then
+                                if (player.main_job_id == 16 and table.contains(
+windower.ffxi.get_mjob_data().spells,action.id))
+                                or (player.sub_job_id == 16 and table.contains(w
+indower.ffxi.get_sjob_data().spells,action.id)) then
+                                        return action
+                                end
+                        else
+                                return action
+                        end
+        end
+        tier = tier - 1
+    end
+    return nil
+end
+
+--[[
+    Returns the tier of the highest usable spell of type cure_type
+--]]
+function cu.highest_tier(cure_type)
+    local highest = 0
+    for tier,spell in pairs(cu[cure_type]) do
+        if healer:can_use(spell.res) then
+            highest = (tier > highest) and tier or highest
+        end
+    end
+    return highest
 end
 
 function cu.calculate_thresholds()
@@ -273,70 +425,31 @@ function cu.calculate_thresholds()
     atc("Cure thresholds calculated based on potencies.")
 end
 
-
---[[
-    Returns resource info for the chosen cure/waltz tier
---]]
-function cu.get_usable_cure(orig_tier, cure_type)
-    if orig_tier < settings.healing.min[cure_type] then return nil end
-
-    local player = windower.ffxi.get_player()
-    local mult = cu.get_multiplier(cure_type)
-    local _p, recasts
-    if cure_type:startswith('waltz') then
-        _p = 'tp'
-        recasts = windower.ffxi.get_ability_recasts()
-    else --it starts with 'cur' or 'blue'
-        _p = 'mp'
-        recasts = windower.ffxi.get_spell_recasts()
-    end
-
-    local tier = orig_tier
-    local check_action = cu[cure_type][tier].res
-    while (check_action.type == "BlueMagic" and tier >= 1) or tier > 1 do
-        local action = cu[cure_type][tier].res
-        local rctime = recasts[action.recast_id] or 0               --Cooldown remaining for current tier
-        local mod_cost = action[_p..'_cost'] * mult                 --Modified cost of current tier in MP/TP
-        if (mod_cost <= player.vitals[_p]) and (rctime == 0) then   --Sufficient MP/TP and cooldown is ready
-            if action.type == "BlueMagic" then
-                if (player.main_job_id == 16 and table.contains(windower.ffxi.get_mjob_data().spells,action.id))
-                or (player.sub_job_id == 16 and table.contains(windower.ffxi.get_sjob_data().spells,action.id)) then
-                    return action
-                end
-            else
-                return action
-            end
-        end
-        tier = tier - 1
-    end
-    return nil
-end
-
-
---[[
-    Returns the tier of the highest usable spell of type cure_type
---]]
-function cu.highest_tier(cure_type)
-    local highest = 0
-    for tier,spell in pairs(cu[cure_type]) do
-        if healer:can_use(spell.res) then
-            highest = (tier > highest) and tier or highest
-        end
-    end
-    return highest
-end
-
-
 return cu
 
 --==============================================================================
 --[[
 Copyright © 2016, Lorand
 All rights reserved.
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-    * Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-    * Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-    * Neither the name of ffxiHealer nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL Lorand BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+Redistribution and use in source and binary forms, with or without modification,
+ are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright notice, thi
+s list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation and/or
+ other materials provided with the distribution.
+    * Neither the name of ffxiHealer nor the names of its contributors may be us
+ed to endorse or promote products derived from this software without specific pr
+ior written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WA
+RRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ IN NO EVENT SHALL Lorand BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIA
+L, EXEMPLARY, OR CONSEQUENTIAL DAMAGES(INCLUDING, BUT NOT LIMITED TO, PROCUREMEN
+T OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS IN
+TERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAM
+AGE.
 --]]
 --==============================================================================
