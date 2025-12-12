@@ -3,7 +3,7 @@ local ui = {}
 
 ui.settings = {
     pos = {x = 500, y = 100},
-    bg = {alpha = 200, red = 0, green = 0, blue = 0, visible = true},
+    bg = {alpha = 200, red = 0, green = 0, blue = 0, visible = false},
     text = {font = 'Consolas', size = 10, alpha = 255, red = 255, green = 255, blue = 255},
     padding = 5
 }
@@ -38,8 +38,8 @@ function ui.build_items()
         },
         {
             label = "Cures",
-            get = function() return not settings.disable.cure end,
-            toggle = function() windower.send_command('hb '..(settings.disable.cure and 'enable' or 'disable')..' cure') end
+            get = function() return not settings.disable.all_cure end,
+            toggle = function() windower.send_command('hb '..(settings.disable.all_cure and 'enable' or 'disable')..' cure') end
         },
         {
             label = "Curagas",
@@ -191,7 +191,7 @@ function ui.on_mouse(type, x, y, delta, blocked)
                         ui.items[item_index].right_click()
                      end
                      -- ui.render() will be called by processCommand usually, but we call it here just in case/for responsiveness if toggle doesn't trigger immediate update
-                     windower.send_command('wait 0.1; lua e hb.ui.render()')
+                     if hb.ui then hb.ui.render() end
                      return true -- Block input
                  end
              end

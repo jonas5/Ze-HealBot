@@ -1,0 +1,8 @@
+{
+    "name": "HealBot",
+    "author": "PeachBlossomWine (Ported to Ashita v4)",
+    "version": "1.0",
+    "description": "HealBot addon ported to Ashita v4.",
+    "main": "HealBot.lua",
+    "dependencies": ["common"]
+}

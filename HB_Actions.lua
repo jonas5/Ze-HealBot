@@ -57,45 +57,31 @@ function actions.get_defensive_action()
                 local dbuffq = buffs.getDebuffQueue()
                 while (not dbuffq:empty()) do
                         local dbact = dbuffq:pop()
-                        atcd(123, 'Debuff popped to remove: ' .. dbact.debuff.en
-)
+                        atcd(123, 'Debuff popped to remove: ' .. dbact.debuff.en)
                         local ign = buffs.ignored_debuffs[dbact.debuff.en]
 
-                        if not ((ign ~= nil) and ((ign.all == true) or ((ign[dba
-ct.name] ~= nil) and (ign[dbact.name] == true)))) then
+                        if not ((ign ~= nil) and ((ign.all == true) or ((ign[dbact.name] ~= nil) and (ign[dbact.name] == true)))) then
                                 -- Erase disable toggle
                                 if (dbact.action.en == 'Erase') then
                                         if (not settings.disable.erase) then
-                                                dbact_target = windower.ffxi.get
-_mob_by_name(dbact.name)
-                                                local_queue_insert(dbact.action.
-en, dbact.name)
-                                                if (action.debuff == nil) and he
-aler:in_casting_range(dbact.name) and healer:ready_to_use(dbact.action) and not(
-dbact_target.hpp == 0) then
+                                                dbact_target = windower.ffxi.get_mob_by_name(dbact.name)
+                                                local_queue_insert(dbact.action.en, dbact.name)
+                                                if (action.debuff == nil) and healer:in_casting_range(dbact.name) and healer:ready_to_use(dbact.action) and not(dbact_target.hpp == 0) then
                                                         action.debuff = dbact
                                                 end
                                         end
                                 else
-                                        dbact_target = windower.ffxi.get_mob_by_
-name(dbact.name)
-                                        local is_trust = dbact_target and dbact_
-target.spawn_type == 14 or false
-                                        if not(is_trust and dbact.debuff.en:lowe
-r() == 'sleep') then
-                                                local_queue_insert(dbact.action.
-en, dbact.name)
-                                                if (action.debuff == nil) and he
-aler:in_casting_range(dbact.name) and healer:ready_to_use(dbact.action) and not(
-dbact_target.hpp == 0) then
+                                        dbact_target = windower.ffxi.get_mob_by_name(dbact.name)
+                                        local is_trust = dbact_target and dbact_target.spawn_type == 14 or false
+                                        if not(is_trust and dbact.debuff.en:lower() == 'sleep') then
+                                                local_queue_insert(dbact.action.en, dbact.name)
+                                                if (action.debuff == nil) and healer:in_casting_range(dbact.name) and healer:ready_to_use(dbact.action) and not(dbact_target.hpp == 0) then
                                                         action.debuff = dbact
                                                 end
                                         end
                                 end
                         else
-                                atcd(123, '***[Failsafe ignore_debuff caught]***
- ->  Name: ' .. dbact.name .. ' Debuff: ' .. dbact.debuff.en .. ' ID: ' .. dbact
-.debuff.id)
+                                atcd(123, '***[Failsafe ignore_debuff caught]*** ->  Name: ' .. dbact.name .. ' Debuff: ' .. dbact.debuff.en .. ' ID: ' .. dbact.debuff.id)
                         end
 
                 end
@@ -111,14 +97,11 @@ me(bact.name)
 
                         if (bact and bact.action and bact.action.en) then
                                 if shouldBuff(bact, bact_target) then
-                                        local_queue_insert(bact.action.en, bact.
-name)
+                                        local_queue_insert(bact.action.en, bact.name)
                                 end
                         end
 
-                        if (action.buff == nil) and healer:in_casting_range(bact
-.name) and healer:ready_to_use(bact.action) and bact_target and bact_target.hpp
-> 0 then
+                        if (action.buff == nil) and healer:in_casting_range(bact.name) and healer:ready_to_use(bact.action) and bact_target and bact_target.hpp > 0 then
                                 if shouldBuff(bact, bact_target) then
                                         action.buff = bact
                                 end

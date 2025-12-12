@@ -1,14 +1,18 @@
+-- Ashita v4 Port Entry
+require('windower_shim')
+
 _addon.name = 'HB'
-_addon.author = 'Lorand - Enhanced by PBW'
+_addon.author = 'Lorand - Enhanced by PBW (Ported)'
 _addon.command = 'hb'
 _addon.lastUpdate = '2023.03.08.1'
 _addon.version = _addon.lastUpdate
 
-require('luau')
-require('lor/lor_utils')
-_libs.lor.include_addon_name = true
-_libs.lor.req('all', {n='packets',v='2016.10.27.0'})
-_libs.req('queues')
+-- require('luau') -- Handled by shim
+-- require('lor/lor_utils') -- Handled by shim
+-- _libs.lor.include_addon_name = true
+-- _libs.lor.req('all', {n='packets',v='2016.10.27.0'})
+_libs.req = function() end -- Stub
+require('HealBot_queues') -- Was _libs.req('queues')? No, it was just _libs.req. Assuming local file.
 lor_settings = _libs.lor.settings
 serialua = _libs.lor.serialization
 
