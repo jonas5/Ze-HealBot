@@ -33,7 +33,6 @@ function windower.register_event(event, callback)
     -- Map to Ashita events
     if event == 'load' then
         -- Ashita load is implicit or handled via addon.lua execution
-        -- We might need to call this manually if registered late
         callback()
     elseif event == 'unload' then
         events.register('unload', 'unload_cb_' .. #event_registry[event], callback)
@@ -99,16 +98,38 @@ function windower.unregister_event(id)
 end
 
 function windower.send_command(cmd)
-    AshitaCore:GetChatManager():QueueCommand(1, cmd)
+    -- AshitaCore:GetChatManager():QueueCommand(1, cmd) -- 1 = Client?
+    AshitaCore:GetChatManager():QueueCommand(-1, cmd)
 end
 
 function windower.add_to_chat(col, msg)
-    -- Ashita uses color codes in string, not arg
+    -- Ashita uses color codes in string, not arg.
+    -- Windower color is int (e.g. 204). Ashita expects \x1F + byte color.
+    -- Simple mapping or just print
     print(msg)
 end
 
 function windower.play_sound(path)
     -- Not implemented
+end
+
+function windower.send_ipc_message(msg)
+    -- Stub: Ashita doesn't have direct IPC to other addons easily without setup
+    -- print("IPC: " .. tostring(msg))
+end
+
+-- File System Shim (required by lor_libs)
+function windower.file_exists(path)
+    return ashita.fs.exists(path)
+end
+
+function windower.dir_exists(path)
+    return ashita.fs.exists(path) -- Ashita fs.exists works for dirs too?
+    -- Or use ffi if needed. Assuming ashita.fs handles both.
+end
+
+function windower.create_dir(path)
+    ashita.fs.create_directory(path)
 end
 
 -- windower.ffxi
@@ -192,7 +213,6 @@ function windower.ffxi.get_mob_by_target(target)
     if target == 't' then
         tIndex = AshitaCore:GetMemoryManager():GetTarget():GetTargetIndex(0)
     elseif target == 'me' then
-        tIndex = AshitaCore:GetMemoryManager():GetTarget():GetTargetIndex(1) -- 1 is Self? No, get local player index
         tIndex = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0)
     end
 
@@ -377,7 +397,8 @@ package.loaded['texts'] = {
 
 -- Packets Shim (lor_libs)
 -- This is critical. HealBot uses `_libs.lor.packets` to parse chunks.
--- We need to mock `_libs` and `lor`.
+-- We need to mock `_libs` and `lor` with stubs, even if we load real libs later,
+-- because some parts of real libs (packets) might not work with our shim.
 _G._libs = {
     lor = {
         req = function() end,
@@ -437,7 +458,7 @@ _G._libs = {
         resources = _G.res -- Point to our shimmed resources
     }
 }
--- Add missing libs
+-- Add missing libs references to global if they aren't loaded
 _G.lor_settings = _G._libs.lor.settings
 _G.serialua = _G._libs.lor.serialization
 
@@ -471,16 +492,13 @@ table.contains = function(t, val)
     for _, v in pairs(t) do if v == val then return true end end
     return false
 end
--- Add more string/table extensions if errors pop up
 
--- Packets require
+-- Packets require stub
 package.loaded['packets'] = {
     parse = function(dir, data) return {} end
 }
 
--- Files require
-package.loaded['files'] = {
-    new = function() return { write = function() end } end
-}
+-- Files require stub (if not using lor_utils)
+-- package.loaded['files'] = { new = function() return { write = function() end } end }
 
 return windower

@@ -7,24 +7,21 @@ _addon.command = 'hb'
 _addon.lastUpdate = '2023.03.08.1'
 _addon.version = _addon.lastUpdate
 
--- require('luau') -- Handled by shim
--- require('lor/lor_utils') -- Handled by shim
--- _libs.lor.include_addon_name = true
--- _libs.lor.req('all', {n='packets',v='2016.10.27.0'})
-_libs.req = function() end -- Stub
-require('HealBot_queues') -- Was _libs.req('queues')? No, it was just _libs.req. Assuming local file.
+require('luau')
+require('lor/lor_utils')
+_libs.lor.include_addon_name = true
+_libs.lor.req('all', {n='packets',v='2016.10.27.0'})
+-- _libs.req = function() end -- Stub not needed as lor_utils defines it
+-- require('HealBot_queues') -- Handled by _libs or explicit require? _libs.lor.req might load it if it's a lib?
+-- No, HealBot_queues is local file.
 lor_settings = _libs.lor.settings
 serialua = _libs.lor.serialization
 
 hb = {
-    active = false, configs_loaded = false, partyMemberInfo = {}, ignoreList = S
-{}, extraWatchList = S{}, job_registry= T{},
-    modes = {['showPacketInfo'] = false, ['debug'] = false, ['mob_debug'] = fals
-e, ['independent'] = false},
-    _events = {}, txts = {}, config = {}, showdebuff = true, ipc_mob_debuffs = T
-{}, autoRecoverMPMode = false, autoRecoverHPMode = false,
-        zone_begin = false, should_attempt_to_cross_zone_line = false, gaze = tr
-ue,
+    active = false, configs_loaded = false, partyMemberInfo = {}, ignoreList = S{}, extraWatchList = S{}, job_registry= T{},
+    modes = {['showPacketInfo'] = false, ['debug'] = false, ['mob_debug'] = false, ['independent'] = false},
+    _events = {}, txts = {}, config = {}, showdebuff = true, ipc_mob_debuffs = T{}, autoRecoverMPMode = false, autoRecoverHPMode = false,
+        zone_begin = false, should_attempt_to_cross_zone_line = false, gaze = true,
 }
 healer = T{}
 settings = {}
@@ -47,20 +44,16 @@ require('HealBot_queues')
 hb.ui = require('HealBot_UI')
 
 local ipc_req = serialua.encode({method='GET', pk='buff_ids'})
-local can_act_statuses = S{0, 1, 5, 85}    --0/1/5/85 = idle/engaged/chocobo/oth
-er_mount
+local can_act_statuses = S{0, 1, 5, 85}    --0/1/5/85 = idle/engaged/chocobo/other_mount
 local dead_statuses = S{2, 3}
 local pt_keys = {'party1_count', 'party2_count', 'party3_count'}
 local pm_keys = {
-    {'p0','p1','p2','p3','p4','p5'}, {'a10','a11','a12','a13','a14','a15'}, {'a2
-0','a21','a22','a23','a24','a25'}
+    {'p0','p1','p2','p3','p4','p5'}, {'a10','a11','a12','a13','a14','a15'}, {'a20','a21','a22','a23','a24','a25'}
 }
 
 __bags = {}
 local getBagType = function(access, equippable)
-    return S(res.bags):filter(function(key) return (key.access == access and key
-.en ~= 'Recycle' and (not key.equippable or key.equippable == equippable)) or ke
-y.id == 0 and key end)
+    return S(res.bags):filter(function(key) return (key.access == access and key.en ~= 'Recycle' and (not key.equippable or key.equippable == equippable)) or key.id == 0 and key end)
 end
 
 do -- Setup Bags.
@@ -78,8 +71,7 @@ end
 
 hb._events['load'] = windower.register_event('load', function()
     if not _libs.lor then
-        local err_msg = 'HB ERROR: Missing core requirement: https://github.com/
-lorand-ffxi/lor_libs'
+        local err_msg = 'HB ERROR: Missing core requirement: https://github.com/lorand-ffxi/lor_libs'
         windower.add_to_chat(39, err_msg)
         error(err_msg)
     end
@@ -105,8 +97,7 @@ hb._events['logout'] = windower.register_event('logout', function()
     windower.send_command('lua unload healBot')
 end)
 
-hb._events['zone'] = windower.register_event('zone change', function(new_id, old
-_id)
+hb._events['zone'] = windower.register_event('zone change', function(new_id, old_id)
         hb.should_attempt_to_cross_zone_line = false
         hb.zone_begin = false
     healer.zone_enter = os.clock()
@@ -120,11 +111,9 @@ _id)
             windower.send_command('lua unload healBot')
         elseif zone_info.mog_house == true then
             hb.active = false
-        elseif settings.deactivateIndoors and indoor_zones:contains(zone_info.zo
-ne) then
+        elseif settings.deactivateIndoors and indoor_zones:contains(zone_info.zone) then
             hb.active = false
-        elseif settings.activateOutdoors and not indoor_zones:contains(zone_info
-.zone) then
+        elseif settings.activateOutdoors and not indoor_zones:contains(zone_info.zone) then
             hb.active = true
         end
     end
@@ -139,10 +128,8 @@ hb._events['job'] = windower.register_event('job change', function()
 end)
 
 hb._events['dis'] = windower.register_event('action', handle_dispel_action)
-hb._events['inc'] = windower.register_event('incoming chunk', handle_incoming_ch
-unk)
-hb._events['out'] = windower.register_event('outgoing chunk', handle_outgoing_ch
-unk)
+hb._events['inc'] = windower.register_event('incoming chunk', handle_incoming_chunk)
+hb._events['out'] = windower.register_event('outgoing chunk', handle_outgoing_chunk)
 hb._events['cmd'] = windower.register_event('addon command', processCommand)
 
 
@@ -175,53 +162,33 @@ hb._events['render'] = windower.register_event('prerender', function()
         if hb.auto_movement_active() then
             if ((now - healer.last_move_check) > follow.delay) then
                 local should_move = false
-                                if (targ ~= nil) and (player.target_index == par
-tner.target_index) then
-                                        if offense.assist.engage and (partner.st
-atus == 1) then
-                                                if healer:dist_from(targ.id) > (
-2.2 + targ.model_size) then
-                                                        local target = windower.
-ffxi.get_mob_by_target('t')
-                                                        if not player.target_loc
-ked and target and utils.isMonsterByIndexNoHP(target.index) then
-                                                                healer:send_cmd(
-'input /lockon')
-                                                                atcc(262, 'Runni
-ng - UNLOCKED-> Relocking.')
-                                                        elseif windower.ffxi.get
-_player().target_locked and target and not utils.isMonsterByIndexNoHP(target.ind
-ex) then
-                                                                atcc(262, 'Runni
-ng - LOCKED ONTO SOMETHING ELSE-> Unlocking.')
-                                                                healer:send_cmd(
-'input /lockon')
-                                                                healer:send_cmd(
-'setkey escape down; wait 0.05; setkey escape up;')
+                                if (targ ~= nil) and (player.target_index == partner.target_index) then
+                                        if offense.assist.engage and (partner.status == 1) then
+                                                if healer:dist_from(targ.id) > (2.2 + targ.model_size) then
+                                                        local target = windower.ffxi.get_mob_by_target('t')
+                                                        if not player.target_locked and target and utils.isMonsterByIndexNoHP(target.index) then
+                                                                healer:send_cmd('input /lockon')
+                                                                atcc(262, 'Running - UNLOCKED-> Relocking.')
+                                                        elseif windower.ffxi.get_player().target_locked and target and not utils.isMonsterByIndexNoHP(target.index) then
+                                                                atcc(262, 'Running - LOCKED ONTO SOMETHING ELSE-> Unlocking.')
+                                                                healer:send_cmd('input /lockon')
+                                                                healer:send_cmd('setkey escape down; wait 0.05; setkey escape up;')
                                                         end
                                                         should_move = true
-                                                        healer:move_towards(targ
-.id)
+                                                        healer:move_towards(targ.id)
                                                 end
                                         end
                                 end
                                 -- Only follow if not engaged.
-                if ((not should_move) and follow.active and (healer:dist_from(fo
-llow.target) > follow.distance) and not (player.status == 1)) or ((not should_mo
-ve) and follow.active and hb.should_attempt_to_cross_zone_line) then
+                if ((not should_move) and follow.active and (healer:dist_from(follow.target) > follow.distance) and not (player.status == 1)) or ((not should_move) and follow.active and hb.should_attempt_to_cross_zone_line) then
                     should_move = true
                     healer:move_towards(follow.target)
-                                -- For when autotarget to engage correct distanc
-e
-                                elseif player.status == 1 and player.target_inde
-x then
-                                        local current_targ = windower.ffxi.get_m
-ob_by_index(player.target_index)
-                                        if healer:dist_from(current_targ.id) > (
-2.2 + current_targ.model_size) then
+                                -- For when autotarget to engage correct distance
+                                elseif player.status == 1 and player.target_index then
+                                        local current_targ = windower.ffxi.get_mob_by_index(player.target_index)
+                                        if healer:dist_from(current_targ.id) > (2.2 + current_targ.model_size) then
                                                 should_move = true
-                                                healer:move_towards(current_targ
-.id)
+                                                healer:move_towards(current_targ.id)
                                         else
                                                 should_move = false
                                         end
@@ -233,27 +200,22 @@ ob_by_index(player.target_index)
                 else
                     moving = true
                 end
-                healer.last_move_check = now      --Refresh stored movement chec
-k time
+                healer.last_move_check = now      --Refresh stored movement check time
             end
         end
 
-                if hb.active and offense.assist.engage and partner and targ ~= n
-il and (player.target_index == partner.target_index) and (partner.status == 1) a
-nd not (player.status == 1) then
+                if hb.active and offense.assist.engage and partner and targ ~= nil and (player.target_index == partner.target_index) and (partner.status == 1) and not (player.status == 1) then
                         healer:send_cmd('input /attack on')
                 end
 
-                if hb.active and offense.assist.engage and partner and (partner.
-status == 1) and not (player.status == 1) and not (offense.assist.nolock) then
+                if hb.active and offense.assist.engage and partner and (partner.status == 1) and not (player.status == 1) and not (offense.assist.nolock) then
                         healer:send_cmd('input /as '..offense.assist.name)
                 end
 
         if hb.active and not (moving or acting) then
             if healer:action_delay_passed() then
                 if actions.take_action(player, partner, targ) then
-                    healer.last_action = now                    --Refresh stored
- action check time
+                    healer.last_action = now                    --Refresh stored action check time
                 end
             end
         end
@@ -263,23 +225,19 @@ status == 1) and not (player.status == 1) and not (offense.assist.nolock) then
             healer.last_ipc_sent = now
         end
 
-                if hb.active and not moving and (now - last_recovery_check >= re
-covery_interval) then
+                if hb.active and not moving and (now - last_recovery_check >= recovery_interval) then
             utils.check_recovery_item()
             last_recovery_check = now  -- Update timestamp
         end
 
-                if hb.showdebuff and not indoor_zones:contains(zone_info.zone) t
-hen
+                if hb.showdebuff and not indoor_zones:contains(zone_info.zone) then
                         utils.debuffs_disp()
                 end
                 utils.toggle_disp()
                 utils.check_debuffs_timer()
 
-                if hb.active and hb.gaze and player.in_combat and utils.isMonste
-rByTarget() and utils.NotDead() then
-                        windower.ffxi.turn((getAngle()+180):radian()) --gets ang
-le to the target
+                if hb.active and hb.gaze and player.in_combat and utils.isMonsterByTarget() and utils.NotDead() then
+                        windower.ffxi.turn((getAngle()+180):radian()) --gets angle to the target
                 end
     end
 end)
@@ -307,10 +265,8 @@ end
 
 function getAngle(index)
     local P = windower.ffxi.get_mob_by_target('me') --get player
-    local M = index and windower.ffxi.get_mob_by_id(index) or windower.ffxi.get_
-mob_by_target('t') --get target
-    local delta = {Y = (P.y - M.y),X = (P.x - M.x)} --subtracts target pos from
-player pos
+    local M = index and windower.ffxi.get_mob_by_id(index) or windower.ffxi.get_mob_by_target('t') --get target
+    local delta = {Y = (P.y - M.y),X = (P.x - M.x)} --subtracts target pos from player pos
     local angleInDegrees = (math.atan2( delta.Y, delta.X) * 180 / math.pi)*-1
     local mult = 10^0
     return math.floor(angleInDegrees * mult + 0.5) / mult
@@ -332,8 +288,7 @@ function hb.activate()
                                 settings.healing.mode = 'blue'
                 settings.healing.modega = 'bluega'
             else
-                                atc('Disabling cures/curagas/na - no job/sub job
- available')
+                                atc('Disabling cures/curagas/na - no job/sub job available')
                 disableCommand('cure', true)
                                 disableCommand('curaga', true)
                                 disableCommand('na', true)
@@ -349,16 +304,12 @@ end
 
 
 function hb.addPlayer(list, player)
-    if (player == nil) or list:contains(player.name) or hb.ignoreList:contains(p
-layer.name) then return end
-    local is_trust = player.mob and player.mob.spawn_type == 14 or false    --13
- = players; 14 = Trust NPC
-    if (settings.ignoreTrusts and is_trust and (not hb.extraWatchList:contains(p
-layer.name))) then return end
+    if (player == nil) or list:contains(player.name) or hb.ignoreList:contains(player.name) then return end
+    local is_trust = player.mob and player.mob.spawn_type == 14 or false    --13 = players; 14 = Trust NPC
+    if (settings.ignoreTrusts and is_trust and (not hb.extraWatchList:contains(player.name))) then return end
     local status = player.mob and player.mob.status or player.status
     if dead_statuses:contains(status) or (player.hpp <= 0) then
-        --Player is dead.  Reset their buff/debuff lists and don't include them
-in monitored list
+        --Player is dead.  Reset their buff/debuff lists and don't include them in monitored list
         buffs.resetDebuffTimers(player.name)
         buffs.resetBuffTimers(player.name)
     else
@@ -373,15 +324,13 @@ local function _getMonitoredPlayers()
     local pt = windower.ffxi.get_party()
     local my_zone = pt.p0.zone
     local targets = S{}
-    local player_name = windower.ffxi.get_player().name -- Get the local player'
-s name
+    local player_name = windower.ffxi.get_player().name -- Get the local player's name
 
     for p = 1, #pt_keys do
         for m = 1, pt[pt_keys[p]] do
             local pt_member = pt[pm_keys[p][m]]
             if my_zone == pt_member.zone then
-                if p == 1 or hb.extraWatchList:contains(pt_member.name) or watch
-all then
+                if p == 1 or hb.extraWatchList:contains(pt_member.name) or watchall then
                     hb.addPlayer(targets, pt_member)
                 end
             end
@@ -394,8 +343,7 @@ all then
     local display_targets = {}
     for k, v in pairs(targets) do
         if v.mob ~= nil then
-            table.insert(display_targets, string.format("%-10s - %3s", v.name, g
-et_registry(v.mob.id)))
+            table.insert(display_targets, string.format("%-10s - %3s", v.name, get_registry(v.mob.id)))
         end
     end
 
@@ -424,8 +372,7 @@ hb.getMonitoredPlayersDirect = _getMonitoredPlayers
 local function _getMonitoredIds()
     local ids = S{}
     for name, player in pairs(hb.getMonitoredPlayers()) do
-        local id = player.mob and player.mob.id or player.id or utils.get_player
-_id[name]
+        local id = player.mob and player.mob.id or player.id or utils.get_player_id[name]
         if id ~= nil then
             ids[id] = true
         end
@@ -449,8 +396,7 @@ end
 
 
 function hb.auto_movement_active()
-    return settings.follow.active or (offense.assist.active and offense.assist.e
-ngage)
+    return settings.follow.active or (offense.assist.active and offense.assist.engage)
 end
 
 
@@ -461,8 +407,7 @@ function hb.isMoving()
         return true
     end
     local moving = healer:is_moving()
-    hb.txts.moveInfo:text(('Time @ %s: %.1fs'):format(tostring(healer:pos()), ti
-meAtPos))
+    hb.txts.moveInfo:text(('Time @ %s: %.1fs'):format(tostring(healer:pos()), timeAtPos))
     hb.txts.moveInfo:visible(settings.textBoxes.moveInfo.visible)
     return moving
 end
@@ -470,8 +415,7 @@ end
 
 function hb.isPerformingAction(moving)
     local acting = healer:is_acting()
-        local status = ('are %s'):format(acting and 'performing an action' or (m
-oving and 'moving' or 'idle'))
+        local status = ('are %s'):format(acting and 'performing an action' or (moving and 'moving' or 'idle'))
 
     if (os.clock() - healer.zone_enter) < 25 then
         acting = true
@@ -480,8 +424,7 @@ oving and 'moving' or 'idle'))
     elseif healer.zone_wait then
         healer.zone_wait = false
         buffs.resetBuffTimers('ALL', S{'Protect V', 'Shell V'})
-    elseif healer:buff_active('Petrification','Charm','Terror','Stun','Mute') th
-en
+    elseif healer:buff_active('Petrification','Charm','Terror','Stun','Mute') then
         acting = true
                 status = 'are disabled'
     end
@@ -496,10 +439,8 @@ en
 
         healer.name = "You"
 
-    local hb_status = hb.active and '\\cs(0,0,255)[ON]\\cr' or '\\cs(255,0,0)[OF
-F]\\cr'
-    hb.txts.actionInfo:text((' %s %s %s'):format(hb_status, healer.name, status)
-)
+    local hb_status = hb.active and '\\cs(0,0,255)[ON]\\cr' or '\\cs(255,0,0)[OFF]\\cr'
+    hb.txts.actionInfo:text((' %s %s %s'):format(hb_status, healer.name, status))
     hb.txts.actionInfo:visible(settings.textBoxes.actionInfo.visible)
     return acting
 end
@@ -533,8 +474,7 @@ function hb.process_ipc(msg)
                                 }
                                 hb.job_registry = hb.job_registry or {}
                                 hb.job_registry[player.id] = player.main_job
-                                windower.send_ipc_message(serialua.encode(respon
-se))
+                                windower.send_ipc_message(serialua.encode(response))
             else
                 atcfs(123, 'Invalid pk for GET request: %s', loaded.pk)
             end
@@ -546,21 +486,15 @@ se))
             if loaded.pk == 'buff_ids' then
                 if loaded.name ~= nil then
                     local player = windower.ffxi.get_mob_by_name(loaded.name)
-                    player = player or {id=loaded.pid,name=loaded.name,spawn_typ
-e=loaded.stype}
+                    player = player or {id=loaded.pid,name=loaded.name,spawn_type=loaded.stype}
                                         if loaded.aura_table then
-                                                for player_name,list in pairs(lo
-aded.aura_table) do
-                                                        if type(list) == 'table'
- then
-                                                                for id, status i
-n pairs(list) do
-                                                                        buffs.re
-gister_debuff_aura_status(player_name, tonumber(id), status.aura_status)
+                                                for player_name,list in pairs(loaded.aura_table) do
+                                                        if type(list) == 'table' then
+                                                                for id, status in pairs(list) do
+                                                                        buffs.register_debuff_aura_status(player_name, tonumber(id), status.aura_status)
                                                                 end
                                                         else
-                                                                buffs.remove_deb
-uff_aura(player_name,tonumber(id)) -- maybe not necessary?
+                                                                buffs.remove_debuff_aura(player_name,tonumber(id)) -- maybe not necessary?
                                                         end
                                                 end
                                         end
@@ -570,40 +504,29 @@ uff_aura(player_name,tonumber(id)) -- maybe not necessary?
                 end
                         elseif loaded.pk == 'mob_debuff_loss_ids' then
                                 if loaded.mob_loss_debuff_table then
-                                        if next(loaded.mob_loss_debuff_table) ~=
- nil then
-                                                buffs.register_debuff(loaded.mob
-_loss_debuff_table.targ, loaded.mob_loss_debuff_table.db, false)
+                                        if next(loaded.mob_loss_debuff_table) ~= nil then
+                                                buffs.register_debuff(loaded.mob_loss_debuff_table.targ, loaded.mob_loss_debuff_table.db, false)
                                         end
                                 end
-                        elseif loaded.pk == 'follow_ids' then   -- For follow to
- zoneline
+                        elseif loaded.pk == 'follow_ids' then   -- For follow to zoneline
                                 --log('IPC: for follow only received.')
-                                if settings.follow.target and settings.follow.ta
-rget == loaded.follow_name and settings.follow.active and loaded.orig_zone == wi
-ndower.ffxi.get_info().zone then
-                                        --log('IPC: To set follow run to zone fl
-ag.')
-                                        hb.should_attempt_to_cross_zone_line = t
-rue
+                                if settings.follow.target and settings.follow.target == loaded.follow_name and settings.follow.active and loaded.orig_zone == windower.ffxi.get_info().zone then
+                                        --log('IPC: To set follow run to zone flag.')
+                                        hb.should_attempt_to_cross_zone_line = true
                                 end
                         elseif loaded.pk == 'job_registry' then
                                 -- Received a job registry update
                                 if loaded.id and loaded.job_name then
                                         -- Update the job registry
                                         hb.job_registry = hb.job_registry or {}
-                                        for id, job_name in pairs(loaded.registr
-y) do
+                                        for id, job_name in pairs(loaded.registry) do
                                                 hb.job_registry[id] = job_name
                                         end
-                                        hb.job_registry[loaded.id] = loaded.job_
-name
+                                        hb.job_registry[loaded.id] = loaded.job_name
                                         hb.getMonitoredPlayersDirect()
-                                        atcd('Updated job registry: ID='..loaded
-.id..' Job='..loaded.job_name)
+                                        atcd('Updated job registry: ID='..loaded.id..' Job='..loaded.job_name)
                                 else
-                                        atcd(123, 'Invalid job_registry POST mes
-sage: %s', msg)
+                                        atcd(123, 'Invalid job_registry POST message: %s', msg)
                                 end
             else
                 atcfs(123, 'Invalid pk for POST message: %s', loaded.pk)
@@ -618,37 +541,24 @@ end
 
 hb._events['ipc'] = windower.register_event('ipc message', hb.process_ipc)
 
---==============================================================================
-========================================
+--======================================================================================================================
 --[[
 Copyright © 2018, Lorand
 All rights reserved.
-Redistribution and use in source and binary forms, with or without modification,
- are permitted provided that the
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
 following conditions are met:
-    * Redistributions of source code must retain the above copyright notice, thi
-s list of conditions and the
+    * Redistributions of source code must retain the above copyright notice, this list of conditions and the
       following disclaimer.
-    * Redistributions in binary form must reproduce the above copyright notice,
-this list of conditions and the
-      following disclaimer in the documentation and/or other materials provided
-with the distribution.
-    * Neither the name of ffxiHealer nor the names of its contributors may be us
-ed to endorse or promote products
+    * Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the
+      following disclaimer in the documentation and/or other materials provided with the distribution.
+    * Neither the name of ffxiHealer nor the names of its contributors may be used to endorse or promote products
       derived from this software without specific prior written permission.
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES,
-INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FIT
-NESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL Lorand BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDEN
-TAL, SPECIAL, EXEMPLARY, OR
-CONSEQUENTIAL DAMAGES(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE G
-OODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY
-, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
- THIS SOFTWARE, EVEN IF ADVISED OF THE
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL Lorand BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 --]]
---==============================================================================
-========================================
+--======================================================================================================================
