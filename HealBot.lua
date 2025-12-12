@@ -52,6 +52,8 @@ buffs = require('HealBot_buffHandling')
 require('HealBot_packetHandling')
 require('HealBot_queues')
 
+hb.ui = require('HealBot_UI')
+
 local ipc_req = serialua.encode({method='GET', pk='buff_ids'})
 local can_act_statuses = S{0, 1, 5, 85}    --0/1/5/85 = idle/engaged/chocobo/other_mount
 local dead_statuses = S{2, 3}
@@ -95,6 +97,7 @@ hb._events['load'] = windower.register_event('load', function()
     _G["healer"] = _libs.lor.actor.Actor.new()
     utils.load_configs()
     CureUtils.init_cure_potencies()
+    hb.ui.init()
 
     local zone_info = windower.ffxi.get_info()
     if gaol_zones:contains(zone_info.zone) then

@@ -86,6 +86,8 @@ function processCommand(command,...)
 
     if S{'reload','unload'}:contains(command) then
         windower.send_command(('lua %s %s'):format(command, _addon.name))
+    elseif command == 'ui' then
+        hb.ui.toggle()
     elseif command == 'refresh' then
         utils.load_configs()
     elseif S{'start','on'}:contains(command) then
@@ -431,6 +433,9 @@ function processCommand(command,...)
         _libs.lor.exec.process_input(cmd, args)
     else
         atc('Error: Unknown command')
+    end
+    if hb.ui then
+        hb.ui.render()
     end
 end
 
