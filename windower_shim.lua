@@ -67,12 +67,21 @@ function windower.register_event(event, callback)
         end)
     elseif event == 'mouse' then
         events.register('mouse', 'mouse_cb', function(e)
-            -- Windower: type, x, y, delta, blocked
-            -- Ashita: e.id (type), e.x, e.y, e.delta, e.blocked
-            -- Ashita types: 1=down, 2=up, 3=move? Need to verify.
-            -- Mapping directly for now as they are similar
-            local ret = callback(e.id, e.x, e.y, e.delta, e.blocked)
-            if ret then e.blocked = true end
+            -- Windower: type (1=left down, 2=left up, 4=right down, 5=right up), x, y, delta, blocked
+            -- Ashita: e.id (WM_*), e.x, e.y, e.delta, e.blocked
+
+            local type_map = {
+                [513] = 1, -- WM_LBUTTONDOWN
+                [514] = 2, -- WM_LBUTTONUP
+                [516] = 4, -- WM_RBUTTONDOWN
+                [517] = 5  -- WM_RBUTTONUP
+            }
+
+            local w_type = type_map[e.id]
+            if w_type then
+                local ret = callback(w_type, e.x, e.y, e.delta, e.blocked)
+                if ret then e.blocked = true end
+            end
         end)
     elseif event == 'zone change' then
         -- Ashita doesn't have a direct zone change event in Lua that maps 1:1 easily without packet checks
@@ -433,6 +442,21 @@ _G.lor_settings = _G._libs.lor.settings
 _G.serialua = _G._libs.lor.serialization
 
 -- Luau Shim (Table/String extensions)
+_G.S = function(t)
+    local s = {}
+    for _, v in pairs(t) do s[v] = true end
+    s.contains = function(self, val) return self[val] == true end
+    s.map = function(self, fn) return self end -- stub
+    s.union = function(self, other) return self end -- stub
+    return s
+end
+_G.T = function(t)
+    return setmetatable(t or {}, {__index = table})
+end
+_G.L = function(t)
+    return setmetatable(t or {}, {__index = table})
+end
+
 string.split = function(s, sep)
     local t = {}
     for str in string.gmatch(s, "([^"..sep.."]+)") do
