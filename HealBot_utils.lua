@@ -915,7 +915,11 @@ function utils.load_configs()
             montoredBox={x=-150,y=600,font='Arial',size=10,visible=true}
         },
         spam = {name='Stone'},
-        healing = {min={cure=3,curaga=1,waltz=2,waltzga=1},curaga_min_targets=2},
+        healing = {
+            min={cure=3,curaga=1,waltz=2,waltzga=1},
+            curaga_min_targets=2,
+            thresholds={}
+        },
         disable = {curaga=false},
         ignoreTrusts=true, deactivateIndoors=true, activateOutdoors=false
     }

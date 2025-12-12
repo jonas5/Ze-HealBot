@@ -242,15 +242,35 @@ end
 function cu.get_cure_tier_for_hp(hp_missing, cure_type)
     local tier = settings.healing.max[cure_type]
     while tier > 1 do
-        local potency = cu[cure_type][tier].hp
-        local pdelta = potency - cu[cure_type][tier-1].hp
-        local threshold = potency - (pdelta * 0.5)
+        local threshold
+        if settings.healing.thresholds and settings.healing.thresholds[cure_type] and settings.healing.thresholds[cure_type][tier] then
+            threshold = settings.healing.thresholds[cure_type][tier]
+        else
+            local potency = cu[cure_type][tier].hp
+            local pdelta = potency - cu[cure_type][tier-1].hp
+            threshold = potency - (pdelta * 0.5)
+        end
+
         if hp_missing >= threshold then
             break
         end
         tier = tier - 1
     end
     return tier
+end
+
+function cu.calculate_thresholds()
+    for _, cure_type in ipairs(cu.cure_types) do
+        settings.healing.thresholds[cure_type] = settings.healing.thresholds[cure_type] or {}
+        local max_tier = settings.healing.max[cure_type]
+        for tier=1, max_tier do
+            if cu[cure_type][tier] then
+                local potency = cu[cure_type][tier].hp
+                settings.healing.thresholds[cure_type][tier] = potency
+            end
+        end
+    end
+    atc("Cure thresholds calculated based on potencies.")
 end
 
 

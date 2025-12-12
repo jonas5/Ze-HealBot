@@ -20,6 +20,15 @@ local HEADER_LINES = 2
 function ui.init()
     ui.display = texts.new(ui.settings)
 
+    ui.build_items()
+    ui.render()
+
+    -- Register mouse event
+    -- storing it in hb._events so it gets cleaned up by HealBot.lua
+    hb._events['ui_mouse'] = windower.register_event('mouse', ui.on_mouse)
+end
+
+function ui.build_items()
     -- Define items
     ui.items = {
         {
@@ -94,11 +103,26 @@ function ui.init()
         }
     }
 
-    ui.render()
+    table.insert(ui.items, {
+        label = "[Calc Cure Thresholds]",
+        get = function() return false end,
+        toggle = function() CureUtils.calculate_thresholds(); ui.build_items(); end,
+        type = "action"
+    })
 
-    -- Register mouse event
-    -- storing it in hb._events so it gets cleaned up by HealBot.lua
-    hb._events['ui_mouse'] = windower.register_event('mouse', ui.on_mouse)
+    if settings.healing.thresholds and settings.healing.thresholds.cure then
+        for i, val in ipairs(settings.healing.thresholds.cure) do
+             if settings.healing.max.cure and i <= settings.healing.max.cure then
+                table.insert(ui.items, {
+                    label = "Cure "..i.." Threshold: "..val,
+                    get = function() return true end,
+                    toggle = function() settings.healing.thresholds.cure[i] = settings.healing.thresholds.cure[i] + 50; ui.build_items(); end,
+                    right_click = function() settings.healing.thresholds.cure[i] = settings.healing.thresholds.cure[i] - 50; ui.build_items(); end,
+                    type = "value"
+                })
+             end
+        end
+    end
 end
 
 function ui.toggle()
@@ -119,10 +143,21 @@ function ui.render()
     table.insert(lines, string.rep("-", 40))
 
     for i, item in ipairs(ui.items) do
-        local status = item.get() and "[ON] " or "[OFF]"
-        local color = item.get() and "\\cs(50,255,50)" or "\\cs(255,50,50)"
+        local status = ""
+        local color = "\\cs(255,255,255)"
+
+        if item.type == "action" then
+            status = ""
+            color = "\\cs(100,200,255)"
+        elseif item.type == "value" then
+            status = "[SET] "
+            color = "\\cs(200,200,100)"
+        else
+            status = item.get() and "[ON] " or "[OFF]"
+            color = item.get() and "\\cs(50,255,50)" or "\\cs(255,50,50)"
+        end
         -- Basic padding
-        table.insert(lines, string.format(" %s%s\\cr %s", color, status, item.label))
+        table.insert(lines, string.format(" %s%s%s\\cr", color, status, item.label))
     end
 
     ui.display:text(table.concat(lines, "\n"))
@@ -131,7 +166,12 @@ end
 function ui.on_mouse(type, x, y, delta, blocked)
     if not ui.visible then return false end
 
-    if type == 1 then -- Mouse down (left)
+    if type == 1 or type == 2 then -- Mouse down (left) or Right down (assuming 2 is right click, wait doc says 4)
+         -- Windower mouse event: 1 = left click, 2 = left release, 4 = right click, 5 = right release
+         -- Using 1 and 4.
+    end
+
+    if type == 1 or type == 4 then
          local pos_x, pos_y = ui.display:pos()
 
          -- Simple bounds check
@@ -145,7 +185,11 @@ function ui.on_mouse(type, x, y, delta, blocked)
              if rel_y > header_height then
                  local item_index = math.floor((rel_y - header_height) / LINE_HEIGHT) + 1
                  if item_index >= 1 and item_index <= #ui.items then
-                     ui.items[item_index].toggle()
+                     if type == 1 then
+                        ui.items[item_index].toggle()
+                     elseif type == 4 and ui.items[item_index].right_click then
+                        ui.items[item_index].right_click()
+                     end
                      -- ui.render() will be called by processCommand usually, but we call it here just in case/for responsiveness if toggle doesn't trigger immediate update
                      windower.send_command('wait 0.1; lua e hb.ui.render()')
                      return true -- Block input
